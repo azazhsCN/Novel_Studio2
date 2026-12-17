@@ -8,7 +8,7 @@
 
 ---
 
-专为长篇小说写作设计的 AI 工作台。深度适配 DeepSeek V4.1 Flash（`deepseek-flash`），充分利用 **100 万 token 超长上下文**，让 AI 一次性"读完"你的整本书，告别上下文碎片化。
+专为长篇小说写作设计的 AI 工作台。深度适配 DeepSeek V4.1 Flash（`deepseek-flash`），充分利用 **100 万 token 超长上下文**，让 AI 一次性"读完"你的整本书，告别上下文碎片化。也支持通过 **[OpenCode Go](https://opencode.ai/docs/console/go/) 订阅**接入（OpenAI 兼容端点，可使用其目录里的 `deepseek-v4.1-flash`、`kimi-k3`、`glm-5.4` 等模型，见下文「使用 OpenCode Go 订阅」）。
 
 <p align="center">
   <img src="assets/Novel_Studio2_ScreenShot.png" width="800" alt="Novel Studio2 界面截图">
@@ -104,6 +104,7 @@ cp config.example.yaml config.yaml
 
 ```yaml
 api:
+  provider: openai_compatible             # 使用 OpenCode Go 时改为 opencode_go，见下文
   base_url: "https://api.example.com/v1"  # 替换为你的 API 端点
   api_key: "your-api-key-here"            # 替换为你的 API Key
   model: "deepseek-flash"                 # 模型名称（DeepSeek-V4.1-Flash）
@@ -117,6 +118,56 @@ api:
 ```bash
 export NOVEL_API_KEY="your-api-key"
 ```
+
+### 使用 OpenCode Go 订阅（可选）
+
+除任意 OpenAI 兼容端点外，也可以直接用 [OpenCode Go](https://opencode.ai/docs/console/go/) 订阅作为后端。
+在 [OpenCode Console](https://opencode.ai/console) 订阅 Go / Go Plus / Go Teams 并创建 API Key 后，把 `config.yaml` 的 `api` 段改成：
+
+```yaml
+api:
+  provider: opencode_go
+  base_url: "https://opencode.ai/inference/go/openai/v1"
+  api_key: "oc_sk_..."                     # OpenCode Console 的个人 API Key（或服务账号 Key）
+  model: "deepseek-v4.1-flash"             # Go 的模型 ID（注意不是 deepseek-flash）
+  max_tokens: 384000                       # 不要超过所选模型的输出上限
+  context_window: 1000000
+  temperature: 0.8
+  thinking: false                          # 仅 DeepSeek 系列模型会收到该字段
+  reasoning_effort: ""                     # 可选 low/medium/high/max；留空=不发送
+```
+
+> `provider` 也可以不写：`base_url` 指向 `opencode.ai/inference/go` 时会自动识别为 Go 模式。
+> 若写了 `provider: opencode_go` 但 `base_url` 留空，会自动套用官方端点 `https://opencode.ai/inference/go/openai/v1`。
+
+模型目录是公开的，随时可以查最新列表（`id`、上下文/输出上限、能力）：
+
+```bash
+curl https://opencode.ai/inference/go/v1/models
+```
+
+常用模型（以 `GET .../v1/models` 返回为准，下表为 2026-12 抓取时的值）：
+
+| 模型 ID | 名称 | 上下文上限 | 输出上限 |
+|---|---|---:|---:|
+| `deepseek-v4.1-flash` | DeepSeek V4.1 Flash 1214 | 1,000,000 | 384,000 |
+| `deepseek-v4-pro` | DeepSeek V4 Pro | 1,000,000 | 384,000 |
+| `kimi-k3` | Kimi K3 | 1,048,576 | 1,048,576 |
+| `glm-5.4` | GLM-5.4 | 1,000,000 | 131,072 |
+| `minimax-m4` | MiniMax M4 | 1,000,000 | 262,144 |
+| `mimo-v2.6-pro` | MiMo-V2.6-Pro | 1,048,576 | 131,072 |
+
+本项目使用 `recommended_api` 为 `chat-completions` 的模型最稳妥（上表均是）；模型目录里还有仅推荐 Responses / Messages API 的模型，本项目未实现这些原生协议，不保证可用。`model` 必须填 Go 的模型 ID（`deepseek-v4.1-flash`），填成旧的 `deepseek-flash` 会被服务端拒绝。
+
+**已自动处理的兼容性细节**（依据 [OpenCode Go 文档](https://opencode.ai/docs/console/go/) 的客户端要求）：
+
+- **会话标识**：每个 AI 请求都带稳定的 `x-opencode-session` 头（缺失会被网关直接拒绝：400 `MissingSessionID`）。一个小说项目 = 一个会话，其会话 ID 由 `novel_id` 派生的 UUIDv5 得到（重启不变、不含项目名明文）；同一项目的导入分析、规划、写作、续写、改稿、审计、补丁等请求共用它，便于网关路由与提示词缓存。
+- **User-Agent**：`Novel-Studio2/<版本号>`（不再使用 `python-httpx/x.y.z` 这类 HTTP 库默认名）。
+- **`thinking` 字段**：它是 DeepSeek 专有参数。Go 模式下只对 DeepSeek 系列模型发送 `api.thinking`；其它模型忽略它，改用可选的 `api.reasoning_effort`（默认不发，交给服务端默认值）。
+- **用量显示**：Go 模式下侧边栏顶部显示 `OpenCode Go 用量：5 小时 xx% · 本周 xx% · 本月 xx%`（点击刷新）；数据来自 `GET https://opencode.ai/inference/go/v1/usage`，前端通过本项目新增的 `GET /api/opencode-go/usage` 读取。非 Go 配置下不显示。
+- **可读的错误提示**：401（Key 无效/非 Go 订阅 Key）、403（无订阅或模型不在范围内）、429（5 小时/每周/每月额度用尽，附服务端建议等待秒数）、缺会话头等都会给出中文说明。
+
+> OpenCode Go 的限额：5 小时窗口 = 月额度的 20%，每周 = 50%，每月随计费周期重置；各付费模型共用同一份额度。项目中「自动续写补篇幅」会多次调用模型，可能较快消耗额度，可在 `config.yaml` 的 `write.auto_continue` 关闭。
 
 #### 启动
 
@@ -139,6 +190,7 @@ python run.py
 | 审计系统 | 资源追踪 + 冲突检测 + 审计报告 |
 | 文风样本 | 上传样本，写作时自动附加 |
 | 统计仪表盘 | 章节数、字数、进度一目了然 |
+| OpenCode Go 订阅 | OpenAI 兼容接入；自动携带会话标识与客户端 UA；侧边栏显示 5 小时/每周/每月用量 |
 
 ## 工作流程
 
@@ -180,7 +232,7 @@ Novel_Studio2/
 | 后端 | Python FastAPI | 异步高性能 Web 框架 |
 | 前端 | 单页 HTML/JS | 暗色主题，~1834 行 |
 | 存储 | 本地文件系统 | JSON 元数据 + TXT 内容 |
-| AI | DeepSeek V4.1 Flash（`deepseek-flash`） | 1M 上下文，384K 输出 |
+| AI | DeepSeek V4.1 Flash（`deepseek-flash`） | 1M 上下文，384K 输出；亦可通过 OpenCode Go 订阅使用其模型目录 |
 | 存储 | 原子写入 + 备份轮转 | temp+rename 防损坏，`.bak` 可回滚，删除进回收站 |
 
 ## 许可证

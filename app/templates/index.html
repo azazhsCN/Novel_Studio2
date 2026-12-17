@@ -160,6 +160,7 @@ select.form-control { appearance:none; }
             <h2>Novel Studio2</h2>
             <div style="font-size:12px;color:var(--text2);margin-top:4px;">小说写作工作台 ver26.10.19</div>
         </div>
+        <div id="goUsage" style="display:none;padding:8px 16px;font-size:12px;color:var(--text2);border-bottom:1px solid var(--border);line-height:1.6;cursor:default;" title="OpenCode Go 订阅用量（5 小时 / 每周 / 每月）· 点击刷新"></div>
         <div class="novel-list" id="novelList"></div>
         <div class="sidebar-footer">
             <button class="btn btn-primary btn-block" data-action="showCreateNovel">+ 新建小说项目</button>
@@ -2079,8 +2080,38 @@ document.addEventListener('click', function (e) {
     if (handler) handler(el, e);
 });
 
+// ========== OpenCode Go 订阅用量（仅 Go 模式显示） ==========
+async function loadGoUsage() {
+    const el = document.getElementById('goUsage');
+    if (!el) return;
+    try {
+        const data = await api('/api/opencode-go/usage');
+        const usage = (data && data.usage) || {};
+        const names = { rolling: '5 小时', weekly: '本周', monthly: '本月' };
+        const parts = [];
+        let limited = false;
+        for (const key of ['rolling', 'weekly', 'monthly']) {
+            const m = usage[key];
+            if (!m) continue;
+            if (m.status === 'rate-limited') limited = true;
+            parts.push(`${names[key]} ${m.percent}%`);
+        }
+        if (!parts.length) { el.style.display = 'none'; return; }
+        el.textContent = `OpenCode Go 用量：${parts.join(' · ')}${limited ? '（已达上限）' : ''}`;
+        el.style.color = limited ? 'var(--danger)' : 'var(--text2)';
+        el.style.display = '';
+    } catch (e) {
+        // 非 OpenCode Go 配置（404）或查询失败：不显示
+        el.style.display = 'none';
+    }
+}
+
 // ========== Init ==========
 loadNovels();
+loadGoUsage();
+if (document.getElementById('goUsage')) {
+    document.getElementById('goUsage').addEventListener('click', loadGoUsage);
+}
 </script>
 </body>
 </html>
