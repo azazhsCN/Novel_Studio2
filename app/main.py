@@ -11,7 +11,7 @@ from app.api import novels, chapters, audit
 from app.core.ai_session import AISessionMiddleware
 
 # 版本号单一来源：前端侧边栏、FastAPI 元数据与 /api/health 三处保持一致
-APP_VERSION = "26.10.19"
+APP_VERSION = "26.12.17"
 
 # 配置日志
 logging.basicConfig(
