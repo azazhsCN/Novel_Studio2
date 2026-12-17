@@ -169,6 +169,8 @@ curl https://opencode.ai/inference/go/v1/models
 
 > OpenCode Go 的限额：5 小时窗口 = 月额度的 20%，每周 = 50%，每月随计费周期重置；各付费模型共用同一份额度。项目中「自动续写补篇幅」会多次调用模型，可能较快消耗额度，可在 `config.yaml` 的 `write.auto_continue` 关闭。
 
+**非 DeepSeek 模型的推理开销（实测提示）**：在 Go 上，非 DeepSeek 模型（如 `glm-5.4`）默认会进行推理，reasoning tokens 计入输出并占用 `max_tokens`。如果 `max_tokens` 给小了，可能出现 `finish_reason=length` 但正文为空（全被推理用掉）；需要留足额度，或设置 `api.reasoning_effort: low` 降低推理开销。实测 `glm-5.4` 回答 3 个 token 时：默认约 169 个 reasoning tokens，`reasoning_effort: low` 时仅 1 个。DeepSeek 系列受 `thinking: false` 控制，实测 `reasoning_tokens=0`。
+
 #### 启动
 
 ```bash
